@@ -49,7 +49,48 @@ Config in `.yamllint`: extends default, line-length max 120 (warning level). Ign
 - Standard Ansible role structure; add tasks to `tasks/main.yml`, defaults to `defaults/main.yml`
 - `tasks/main.yml` is the orchestrator. Include `setup-{{ ansible_facts.os_family }}.yml` only when there is genuinely OS-specific work; otherwise include the role's shared task file directly
 - Placeholder setup files: `tasks/setup-Debian.yml` and `tasks/setup-RedHat.yml` — delete both if the role needs no OS-specific setup (test-only dependencies then belong in the molecule converge pre-task)
+- **Keep the role in scope**: do not install generic tools it only depends on (e.g. `unzip`, `curl`, `gnupg`). Assert each is present and fail with an actionable message; install it in the molecule converge pre-task for tests (see [Out-of-scope dependencies](#out-of-scope-dependencies))
 - `molecule/default/converge.yml` includes a pre-task for updating apt cache on Debian and a post-task placeholder for verification
+
+## Out-of-scope dependencies
+
+A role installs and manages only its own target software. It must not pull in generic tools
+it merely depends on to do its job — for example `unzip`, `curl`, or `gnupg`. Silently
+installing such packages changes the host beyond the role's remit and can clash with choices
+the operator has already made. Follow three rules instead:
+
+- **The role checks, never installs.** Before using a dependency, assert it is available and
+  fail with an actionable message that names the package to install.
+- **Molecule provides it.** Install the tool in the converge pre-task
+  (`molecule/default/converge.yml`), where test-only requirements already live.
+- **README documents it.** List the requirement under *Requirements* so operators provision
+  it themselves.
+
+Example — a role that unpacks a `.zip` archive needs `unzip` (prefix the registered variable
+with the role's `<role_name>_`):
+
+```yaml
+- name: Assert unzip is available on the target
+  ansible.builtin.command: which unzip
+  changed_when: false
+  failed_when: false
+  register: role_unzip_check
+
+- name: Fail when unzip is missing
+  ansible.builtin.fail:
+    msg: >-
+      This role requires the 'unzip' command on the managed host but it was not found in
+      PATH. Install it first (Debian/Ubuntu: apt install unzip; RedHat: dnf install unzip).
+  when: role_unzip_check.rc | default(2) != 0
+```
+
+```yaml
+# molecule/default/converge.yml -> pre_tasks
+- name: Install unzip for tests
+  ansible.builtin.package:
+    name: unzip
+    state: present
+```
 
 ## License
 

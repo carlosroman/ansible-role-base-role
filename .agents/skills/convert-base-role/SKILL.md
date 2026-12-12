@@ -51,8 +51,12 @@ Derive these names from the target and reuse them everywhere:
 1. **Identify the target and gather inputs.** Collect everything in **Required Inputs**
    above; ask the user for anything missing. If the target is ambiguous (e.g., acronym,
    multiple editions), confirm which one.
-2. **Rename the repository** (on GitHub and locally) to `ansible-role-<role_name>` and
-   update the `origin` remote if needed.
+2. **Rename the repository and project.** Rename the repo (on GitHub and locally) to
+   `ansible-role-<role_name>` and update the `origin` remote if needed. In
+   `pyproject.toml`, set `[project] name = "ansible-role-<role_name>"`, then regenerate
+   the lockfile with `uv lock` — the lock embeds the project name, but never hand-edit
+   `uv.lock` and never bump dependency versions as part of the rename. Commit
+   `pyproject.toml` and `uv.lock` together.
 3. **Update `meta/main.yml`:**
    - `galaxy_info.role_name`
    - `galaxy_info.description` (e.g., `Role used to install <Target>`)
@@ -63,8 +67,12 @@ Derive these names from the target and reuse them everywhere:
 5. **Define variables in `defaults/main.yml`** with the `<role_name>_` prefix and a comment
    for each one.
 6. **Implement tasks:**
-   - Keep `tasks/main.yml` as the orchestrator with
-     `ansible.builtin.include_tasks: setup-{{ ansible_facts.os_family }}.yml`.
+   - Keep `tasks/main.yml` as the orchestrator. Use
+     `ansible.builtin.include_tasks: setup-{{ ansible_facts.os_family }}.yml` only when
+     there is genuinely OS-specific work; if the target is platform-agnostic (e.g., a
+     self-contained binary or container), include the shared task file directly and
+     delete both placeholder setup files (test-only dependencies like `unzip` then go
+     in the molecule converge pre-task).
    - Put OS-specific work in `tasks/setup-Debian.yml` and `tasks/setup-RedHat.yml`,
      replacing the placeholder debug tasks.
    - Follow `CONVENTIONS-DEBIAN.md` for APT repositories (`deb822_repository`) and
@@ -89,7 +97,13 @@ Derive these names from the target and reuse them everywhere:
      exists, the service is `enabled`, and `systemctl is-active` reports `active`
      (e.g., `ansible.builtin.systemd_service` registered with `changed_when: false`).
      The molecule containers run privileged with cgroup support, so systemd works.
-10. **Clean up placeholders.** Remove any remaining `my_role` debug tasks and base-role text.
+10. **Clean up placeholders.** Remove any remaining `my_role` debug tasks and base-role
+    text, then audit for stragglers. This must print nothing (`.agents/` is excluded
+    because the skills legitimately reference the base role):
+
+    ```bash
+    grep -ri --exclude-dir={.venv,.git,.agents} -e base_role -e base-role .
+    ```
 11. **Validate:**
 
     ```bash
@@ -104,7 +118,8 @@ Derive these names from the target and reuse them everywhere:
     run `make test` once at the end (step 11) and commit any fixes as follow-up commits.
     Typical breakdown:
 
-    - `template(meta): rename role to <role_name> for <Target>` (steps 2–3)
+    - `template(meta): rename role to <role_name> for <Target>` (steps 2–3, including the
+      `pyproject.toml` rename and regenerated `uv.lock`)
     - `docs(readme): convert base role readme to <Target> role` (step 4)
     - `feat(defaults): add <Target> role variables` (step 5)
     - `feat(tasks): implement <Target> installation and configuration` (steps 6–7)
@@ -168,6 +183,9 @@ Notes:
 - [ ] All repo URLs, download/binary URLs, GPG keys, checksums, and package names came
       from the user, not invented
 - [ ] `meta/main.yml` has the correct `role_name`, description, and tags
+- [ ] `pyproject.toml` `[project] name` is `ansible-role-<role_name>` and `uv.lock` was
+      regenerated with `uv lock` (not hand-edited), committed together with it
+- [ ] `grep -ri --exclude-dir={.venv,.git,.agents} -e base_role -e base-role .` is empty
 - [ ] README describes the target role, no base-role text remains
 - [ ] No `my_role` or placeholder debug tasks remain in `tasks/`
 - [ ] All variables use the `<role_name>_` prefix

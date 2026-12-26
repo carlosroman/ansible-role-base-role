@@ -60,3 +60,17 @@ test/all : test/amazonlinux-2023
 .PHONY : lint
 lint :
 	@(uv run yamllint .)
+
+# Security audit of the project environment: syncs .venv from uv.lock, then asks
+# the OSV database about every installed distribution. Exits 1 on a match.
+#
+# Two deliberate details. No `--local`: that flag audits the system interpreter
+# rather than this project's venv and reports a false clean (it finds 0 packages
+# in a uv project). And pip-audit is supplied ephemerally with `--with` instead
+# of being added to a dependency group, so the auditing tool never lands in
+# uv.lock; the trade-off is that its own requirements float in the overlay, so
+# a finding may point at pip-audit's deps rather than the role's — check the
+# package name before chasing it.
+.PHONY : audit
+audit :
+	@(uv run --with pip-audit pip-audit --strict --progress-spinner=off --vulnerability-service osv)

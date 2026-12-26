@@ -13,6 +13,7 @@ All driven by `make`:
 | Command | What it does |
 |---|---|
 | `make lint` | Runs `yamllint .` |
+| `make audit` | Syncs `.venv` from `uv.lock`, then audits every installed distribution against OSV (`pip-audit`, run ephemerally so it stays out of the lockfile). Exits 1 on a match. Do not add `--local`: it audits the system interpreter and reports a false clean |
 | `make test` | Runs `molecule test` (single distro, defaults to `ubuntu2404`) |
 | `make test/ubuntu-2404` | Test against a specific distro |
 | `make test/all` | Test against all 7 distros sequentially |

@@ -49,6 +49,28 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: make setup
+      # molecule's docker driver declares required collections
+      # (community.docker>=3.10.2, ansible.posix>=1.4.0, see
+      # molecule_plugins/docker/driver.py). On an empty runner molecule installs
+      # them from Ansible Galaxy as the very first scenario step, so a Galaxy
+      # 503 fails every distro job in about a second, before Docker is even
+      # contacted. Pre-installing them into the default collection path and
+      # caching it keeps Galaxy out of the hot path: runtime.require_collection()
+      # is satisfied locally and never runs ansible-galaxy.
+      #
+      # Both versions are pinned so the cache key is honest; bump the key and the
+      # install command together. Do NOT add molecule/default/collections.yml: a
+      # requirements file makes molecule run `ansible-galaxy install -r` on every
+      # run, which re-introduces the Galaxy call this cache exists to avoid.
+      - name: Restore Ansible collections cache
+        id: collections-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.ansible/collections
+          key: ansible-collections-${{ runner.os }}-community.docker-4.6.1-ansible.posix-2.1.0
+      - name: Install collections molecule needs
+        if: steps.collections-cache.outputs.cache-hit != 'true'
+        run: uv run ansible-galaxy collection install community.docker:4.6.1 ansible.posix:2.1.0
       - name: Run tests
         run: make test
         env:

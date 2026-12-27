@@ -43,6 +43,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Diagnostic only. Without it an Ansible Galaxy outage surfaces as
+      # "make: *** [Makefile:11: test] Error 1", which make flattens into exit 2
+      # and GitHub annotates as "Process completed with exit code 2" with no hint
+      # that an external service was down. Never fails the job: only a
+      # collections-cache miss depends on Galaxy being up.
+      - name: Check Ansible Galaxy availability
+        run: |
+          # curl prints 000 itself when it cannot connect, so swallow the exit
+          # status: `|| echo 000` would append a second 000 to the capture.
+          code=$(curl -sS -o /dev/null -m 20 -w '%{http_code}' https://galaxy.ansible.com/api/ 2>/dev/null || true)
+          code=${code:-000}
+          echo "Ansible Galaxy API responded HTTP ${code}"
+          if [ "${code}" != "200" ]; then
+            echo "::warning title=Ansible Galaxy outage::Galaxy HTTP ${code}; a cache miss will fail the install step"
+          fi
       - name: Set up Python
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
